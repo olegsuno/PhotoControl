@@ -1,0 +1,1797 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PhotoControl — Hi-fi Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+/* PhotoControl — design tokens & base */
+
+:root {
+  --bg-deep: #050507;
+  --bg: #0a0a0d;
+  --bg-elev: #111114;
+  --bg-card: #14141a;
+  --bg-card-hi: #1a1a22;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-hi: rgba(255, 255, 255, 0.14);
+  --text: #f5f5f7;
+  --text-2: #b8b8c4;
+  --text-3: #75757f;
+  --text-4: #48484f;
+  --accent: #ffffff;
+  --good: #4dd28d;
+  --shadow-window: 0 60px 120px rgba(0, 0, 0, 0.6), 0 24px 48px rgba(0, 0, 0, 0.5),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; background: #000; color: var(--text); letter-spacing: -0.005em; font-family: var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overscroll-behavior: none; }
+button { font-family: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input { font-family: inherit; color: inherit; background: none; border: 0; outline: 0; }
+img { display: block; max-width: 100%; }
+
+/* Desktop background — deep blurred navy ambient */
+.desktop {
+  position: fixed; inset: 0; overflow: hidden;
+  background:
+    radial-gradient(60% 50% at 18% 22%, rgba(40, 80, 170, 0.55) 0%, transparent 60%),
+    radial-gradient(70% 60% at 82% 78%, rgba(20, 30, 100, 0.65) 0%, transparent 65%),
+    radial-gradient(50% 40% at 50% 100%, rgba(60, 30, 110, 0.35) 0%, transparent 60%),
+    radial-gradient(45% 35% at 92% 10%, rgba(20, 60, 130, 0.4) 0%, transparent 70%),
+    linear-gradient(180deg, #04060f 0%, #02030a 60%, #010103 100%);
+  display: grid; place-items: center;
+}
+.desktop::before {
+  content: ""; position: absolute; inset: -10%; pointer-events: none;
+  background:
+    radial-gradient(20% 20% at 30% 40%, rgba(80, 130, 255, 0.18), transparent 70%),
+    radial-gradient(15% 15% at 70% 60%, rgba(120, 80, 220, 0.18), transparent 70%);
+  filter: blur(80px);
+}
+.desktop::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  opacity: 0.5; mix-blend-mode: overlay;
+}
+
+/* macOS menu bar */
+.menubar {
+  position: fixed; top: 0; left: 0; right: 0; height: 26px;
+  display: flex; align-items: center; padding: 0 18px;
+  font-size: 13px; color: #d6d6dc; z-index: 10;
+  background: linear-gradient(180deg, rgba(20,20,25,0.7), rgba(20,20,25,0.4));
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  border-bottom: 0.5px solid rgba(255,255,255,0.06);
+}
+.menubar .apple { font-size: 14px; margin-right: 14px; opacity: 0.9; }
+.menubar .menu { margin-right: 14px; }
+.menubar .menu.bold { font-weight: 600; }
+.menubar .right { margin-left: auto; display: flex; align-items: center; gap: 14px; font-variant-numeric: tabular-nums; font-size: 12px; color: #c8c8d0; }
+.menubar .right svg { opacity: 0.85; }
+
+/* The app window */
+.window-shell {
+  position: relative;
+  width: min(1024px, 92vw);
+  height: min(720px, 88vh);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow:
+    0 60px 140px rgba(0, 0, 0, 0.7),
+    0 30px 60px rgba(0, 0, 0, 0.55),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Window titlebar */
+.window-titlebar {
+  height: 38px;
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, #15151b 0%, #0e0e12 100%);
+  border-bottom: 0.5px solid rgba(255,255,255,0.06);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+  user-select: none;
+}
+.window-titlebar .title-center {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12.5px; color: var(--text-2); font-weight: 500;
+  pointer-events: none;
+}
+.tlights { display: flex; gap: 8px; align-items: center; }
+.tlights span { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.25); }
+.tlights .r { background: #ff5f57; }
+.tlights .y { background: #febc2e; }
+.tlights .g { background: #28c840; }
+
+/* App layout */
+.app { flex: 1; display: flex; min-height: 0; position: relative; }
+
+/* Sidebar */
+.sidebar {
+  width: 84px; flex-shrink: 0;
+  border-right: 0.5px solid var(--line);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 22px 0 18px;
+  background: linear-gradient(180deg, #0a0a0d 0%, #08080b 100%);
+  gap: 6px;
+}
+.brand-tile { margin-bottom: 22px; }
+.nav-item {
+  width: 56px; padding: 10px 0 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  border-radius: 12px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  transition: color 160ms ease, background 200ms ease, transform 200ms ease;
+}
+.nav-item .ico {
+  width: 40px; height: 40px; border-radius: 11px;
+  display: grid; place-items: center;
+  border: 0.5px solid transparent;
+  transition: all 200ms ease;
+}
+.nav-item:hover { color: var(--text-2); }
+.nav-item:hover .ico { background: rgba(255,255,255,0.03); border-color: var(--line); }
+.nav-item.active { color: var(--text); }
+.nav-item.active .ico {
+  background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+  border-color: var(--line-hi);
+  box-shadow: 0 0 24px rgba(255,255,255,0.08), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.sidebar .spacer { flex: 1; }
+.sidebar .storage { width: 56px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-3); font-size: 10.5px; }
+.sidebar .storage .bar { width: 44px; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.sidebar .storage .bar i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, #e8e8ec, #b8b8c4); }
+
+/* Main */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+
+/* Topbar */
+.topbar { display: flex; align-items: center; gap: 14px; padding: 16px 28px 0; position: relative; z-index: 5; }
+.search {
+  flex: 1; max-width: 520px; height: 40px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 14px;
+  background: rgba(255,255,255,0.03);
+  border: 0.5px solid var(--line);
+  border-radius: 12px;
+  transition: border-color 200ms ease, background 200ms ease;
+}
+.search:hover, .search:focus-within { border-color: var(--line-hi); background: rgba(255,255,255,0.05); }
+.search input { flex: 1; font-size: 14px; color: var(--text); }
+.search input::placeholder { color: var(--text-3); }
+.search .kbd { display: flex; gap: 3px; }
+.search .kbd span { font-size: 11px; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,0.06); color: var(--text-3); font-family: var(--font-mono); }
+.btn {
+  height: 40px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px;
+  border-radius: 12px; font-size: 13.5px; font-weight: 500; color: var(--text);
+  background: rgba(255,255,255,0.05); border: 0.5px solid var(--line-hi);
+  transition: background 180ms ease, transform 180ms ease, box-shadow 200ms ease;
+}
+.btn:hover { background: rgba(255,255,255,0.08); }
+.btn:active { transform: scale(0.98); }
+.btn.primary {
+  background: linear-gradient(180deg, #ffffff 0%, #e6e6ea 100%);
+  color: #0a0a0d; border-color: rgba(255,255,255,0.8);
+  box-shadow: 0 8px 24px rgba(255,255,255,0.12), inset 0 1px 0 rgba(255,255,255,0.9);
+}
+.btn.primary:hover { box-shadow: 0 12px 32px rgba(255,255,255,0.18), inset 0 1px 0 rgba(255,255,255,0.9); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+.btn.ghost:hover { color: var(--text); }
+.btn-icon {
+  width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,0.04); border: 0.5px solid var(--line-hi);
+  transition: all 200ms ease;
+}
+.btn-icon:hover { background: rgba(255,255,255,0.08); transform: scale(1.04); }
+.avatar { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; border: 0.5px solid var(--line-hi); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Hero / corona */
+.hero-wrap { position: relative; padding: 56px 56px 0; flex-shrink: 0; }
+.hero-text { position: relative; z-index: 2; max-width: 700px; }
+
+/* Library — photos-first layout */
+.lib-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  padding: 24px 40px 18px;
+  flex-shrink: 0;
+}
+.lib-id .lib-eyebrow {
+  font-size: 11px;
+  color: var(--text-3); font-weight: 500; margin-bottom: 6px;
+}
+.lib-id .lib-counts { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-2); }
+.lib-id .lib-counts b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.lib-id .lib-counts .sep { color: var(--text-4); }
+.lib-actions { display: flex; align-items: center; gap: 10px; }
+.lib-search { width: 280px; height: 36px; }
+
+.lib-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 40px 24px; gap: 18px; overflow: auto; }
+.highlights.big { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; flex: 1; min-height: 0; }
+.highlights.big .highlight { aspect-ratio: auto; height: 100%; }
+
+/* Library Dashboard — AI feature cards */
+.feature-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; flex-shrink: 0; }
+.feature-card {
+  position: relative;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  border: 0.5px solid var(--line);
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(255,255,255,0.05), transparent 60%),
+    linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0.005));
+  cursor: pointer;
+  display: flex; flex-direction: column; gap: 14px;
+  transition: all 280ms cubic-bezier(.22,.61,.36,1);
+  overflow: hidden;
+}
+.feature-card::before {
+  content: "";
+  position: absolute; top: -40%; right: -20%;
+  width: 120%; height: 80%;
+  background: radial-gradient(closest-side, var(--fc-glow, rgba(255,255,255,0.06)), transparent 70%);
+  pointer-events: none;
+  opacity: 0.7;
+  transition: opacity 280ms ease;
+}
+.feature-card:hover { transform: translateY(-3px); border-color: var(--line-hi); }
+.feature-card:hover::before { opacity: 1; }
+.feature-card:hover .fc-cta { background: #fff; color: #0a0a0d; border-color: #fff; }
+.fc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fc-icon { width: 32px; height: 32px; border-radius: 9px; background: rgba(255,255,255,0.05); border: 0.5px solid var(--line-hi); display: grid; place-items: center; color: var(--text); }
+.fc-thumbs { display: flex; align-items: center; }
+.fc-thumbs .t {
+  width: 28px; height: 28px; border-radius: 7px;
+  border: 1.5px solid var(--bg);
+  overflow: hidden; margin-left: -8px;
+  flex-shrink: 0;
+  background: #14141a;
+}
+.fc-thumbs .t:first-child { margin-left: 0; }
+.fc-thumbs .t img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) brightness(0.9); }
+.fc-thumbs .t.more {
+  font-size: 10px; color: var(--text-2);
+  display: grid; place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.fc-n { font-size: 32px; font-weight: 500; color: var(--text); letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1; }
+.fc-label { font-size: 13.5px; color: var(--text); font-weight: 500; margin-top: 4px; }
+.fc-desc { font-size: 12px; color: var(--text-3); line-height: 1.45; margin-top: 4px; }
+.fc-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 10px; }
+.fc-cta {
+  font-size: 11.5px; padding: 5px 11px; border-radius: 20px;
+  border: 0.5px solid var(--line-hi);
+  color: var(--text-2);
+  transition: all 200ms ease;
+}
+.fc-tag { font-size: 11px; color: var(--text-4); }
+
+/* Quick stats strip */
+.lib-stats {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+  padding: 14px 18px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.005));
+  border: 0.5px solid var(--line); border-radius: 14px;
+  flex-shrink: 0;
+}
+.lib-stat { padding: 0 14px; border-left: 0.5px solid var(--line); }
+.lib-stat:first-child { border-left: 0; padding-left: 0; }
+.lib-stat .ln { color: var(--text-3); font-size: 11.5px; }
+.lib-stat .lv { color: var(--text); font-size: 16px; font-weight: 500; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.lib-stat .lv span { color: var(--text-3); font-size: 12px; font-weight: 400; margin-left: 3px; }
+
+.section-h-mini { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.section-h-mini h2 { font-size: 14px; font-weight: 500; color: var(--text-2); margin: 0; }
+.section-h-mini a { font-size: 12px; color: var(--text-3); cursor: pointer; transition: color 200ms ease; }
+.section-h-mini a:hover { color: var(--text); }
+
+.hl-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; flex-shrink: 0; }
+.hl-row .highlight { aspect-ratio: 4 / 3; }
+.eyebrow { font-size: 11.5px; color: var(--text-3); font-weight: 500; }
+.display {
+  font-family: var(--font);
+  font-size: 64px; line-height: 1.02; font-weight: 500; letter-spacing: -0.035em;
+  margin: 0; color: var(--text);
+}
+.display .dim { color: var(--text-2); }
+.subhead { font-size: 16px; line-height: 1.55; color: var(--text-2); max-width: 460px; margin-top: 18px; }
+
+/* Corona artwork — hidden per user request */
+.corona { display: none; }
+
+/* Cards & sections */
+.section-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 18px; padding: 0 56px; }
+.section-h h2 { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; margin: 0; color: var(--text); }
+.section-h .chev { color: var(--text-3); transition: transform 200ms ease; }
+.section-h:hover .chev { transform: translateX(3px); color: var(--text-2); }
+
+.highlights { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; padding: 0 56px; }
+.highlight {
+  position: relative; aspect-ratio: 1 / 1.05;
+  border-radius: 16px; overflow: hidden;
+  background: #15151b;
+  border: 0.5px solid var(--line);
+  cursor: pointer;
+  transition: transform 280ms cubic-bezier(.22,.61,.36,1), box-shadow 280ms ease, border-color 200ms ease;
+}
+.highlight:hover { transform: translateY(-4px); border-color: var(--line-hi); box-shadow: 0 20px 40px rgba(0,0,0,0.4), 0 0 0 0.5px rgba(255,255,255,0.12); }
+.highlight img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.05) brightness(0.85); transition: transform 600ms cubic-bezier(.2,.7,.2,1), filter 400ms ease; }
+.highlight:hover img { transform: scale(1.05); filter: grayscale(1) contrast(1.1) brightness(0.95); }
+.highlight .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.85) 100%); pointer-events: none; }
+.highlight .star { position: absolute; top: 14px; right: 14px; opacity: 0.9; }
+.highlight .meta { position: absolute; left: 18px; right: 18px; bottom: 16px; }
+.highlight .meta .title { font-size: 13px; font-weight: 600; color: #fff; }
+.highlight .meta .sub { font-size: 12.5px; color: rgba(255,255,255,0.7); margin-top: 4px; }
+
+/* Right rail */
+.rail { display: flex; flex-direction: column; gap: 22px; padding-top: 12px; }
+.rail-card {
+  background: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0.01));
+  border: 0.5px solid var(--line); border-radius: 16px; padding: 18px 20px;
+  transition: border-color 200ms ease, transform 200ms ease;
+}
+.rail-card:hover { border-color: var(--line-hi); }
+.rail-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.rail-head h3 { font-size: 14px; font-weight: 500; color: var(--text); margin: 0; }
+.rail-head a { font-size: 12.5px; color: var(--text-3); cursor: pointer; transition: color 160ms ease; }
+.rail-head a:hover { color: var(--text); }
+.kv { display: flex; align-items: center; gap: 14px; padding: 8px 0; font-size: 14px; color: var(--text-2); }
+.kv .ico { width: 22px; height: 22px; display: grid; place-items: center; color: var(--text-3); }
+.kv .k { flex: 1; }
+.kv .v { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.insight {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+  border-radius: 12px; border: 0.5px solid var(--line);
+  background: rgba(255,255,255,0.02);
+  cursor: pointer; transition: all 200ms ease;
+}
+.insight + .insight { margin-top: 10px; }
+.insight:hover { background: rgba(255,255,255,0.05); border-color: var(--line-hi); transform: translateX(2px); }
+.insight .ico { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: rgba(255,255,255,0.04); border: 0.5px solid var(--line); flex-shrink: 0; }
+.insight .body .t { font-size: 14px; color: var(--text); font-weight: 500; }
+.insight .body .s { font-size: 12.5px; color: var(--text-3); margin-top: 3px; }
+
+/* Timeline strip */
+.timeline { padding: 36px 56px 28px; }
+.timeline .years { display: flex; gap: 64px; padding-left: 18px; }
+.timeline .year { font-size: 20px; font-weight: 500; color: var(--text-2); letter-spacing: -0.01em; }
+.timeline .months {
+  display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px;
+  font-size: 11px; color: var(--text-4);
+  padding: 14px 0 8px;
+}
+.timeline .strip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; }
+.timeline .strip .cell {
+  position: relative; height: 76px; border-radius: 8px; overflow: hidden;
+  background: #14141a; border: 0.5px solid var(--line);
+  cursor: pointer; transition: transform 220ms ease, border-color 200ms ease;
+}
+.timeline .strip .cell.active { border: 1px solid #fff; box-shadow: 0 0 24px rgba(255,255,255,0.18); }
+.timeline .strip .cell img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.05) brightness(0.7); transition: filter 240ms ease; }
+.timeline .strip .cell:hover { transform: translateY(-2px); border-color: var(--line-hi); }
+.timeline .strip .cell:hover img { filter: grayscale(1) contrast(1.1) brightness(0.85); }
+.timeline .scrubber { height: 1px; background: rgba(255,255,255,0.08); margin-top: 14px; position: relative; }
+.timeline .scrubber i { position: absolute; left: 30%; top: -1px; width: 60px; height: 3px; background: #fff; border-radius: 2px; box-shadow: 0 0 12px rgba(255,255,255,0.6); }
+
+/* Welcome — source grid */
+.welcome { flex: 1; padding: 48px 56px 28px; display: flex; flex-direction: column; gap: 28px; overflow: hidden; min-height: 0; }
+.welcome .lead { display: block; }
+.welcome h1.display { font-size: 48px; line-height: 1.04; }
+.welcome .subhead { margin-top: 12px; font-size: 15px; max-width: 480px; }
+.sources { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.source {
+  position: relative; padding: 28px 24px 26px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0.01));
+  border: 0.5px solid var(--line); border-radius: 18px;
+  cursor: pointer; text-align: center;
+  transition: all 260ms cubic-bezier(.22,.61,.36,1);
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  min-height: 200px;
+}
+.source:hover { transform: translateY(-3px); border-color: var(--line-hi); background: rgba(255,255,255,0.04); }
+.source.checked {
+  border-color: rgba(255,255,255,0.9);
+  background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04));
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.6), 0 0 60px rgba(255,255,255,0.12), 0 24px 50px rgba(0,0,0,0.5);
+}
+.source .icon-wrap { width: 60px; height: 60px; display: grid; place-items: center; color: var(--text); }
+.source .title { font-size: 17px; font-weight: 500; color: var(--text); letter-spacing: -0.01em; }
+.source .desc { font-size: 13px; color: var(--text-3); line-height: 1.5; max-width: 200px; }
+
+/* Modal: more-sources */
+@keyframes m-backdrop-in { from { backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); background-color: rgba(5,5,7,0); } to { backdrop-filter: blur(22px) saturate(120%); -webkit-backdrop-filter: blur(22px) saturate(120%); background-color: rgba(5,5,7,0.55); } }
+@keyframes m-card-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.modal-backdrop {
+  position: absolute; inset: 0; z-index: 80;
+  display: grid; place-items: center;
+  background-color: rgba(5,5,7,0.55);
+  backdrop-filter: blur(22px) saturate(120%);
+  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  animation: m-backdrop-in 320ms cubic-bezier(.22,.61,.36,1) both;
+  padding: 40px;
+}
+.modal {
+  position: relative; width: min(720px, 92%);
+  background: linear-gradient(180deg, rgba(22,22,28,0.92), rgba(14,14,18,0.92));
+  border: 0.5px solid rgba(255,255,255,0.14);
+  border-radius: 22px;
+  box-shadow: 0 0 0 0.5px rgba(255,255,255,0.06), 0 40px 100px rgba(0,0,0,0.7), 0 0 80px rgba(255,255,255,0.04);
+  padding: 32px 32px 24px;
+  animation: m-card-in 420ms cubic-bezier(.22,.61,.36,1) both;
+}
+.modal .m-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.modal .m-eyebrow { font-size: 11px; color: var(--text-3); margin-bottom: 8px; }
+.modal .m-title { font-size: 26px; font-weight: 500; letter-spacing: -0.02em; color: var(--text); margin: 0; }
+.modal .m-sub { font-size: 14px; color: var(--text-2); margin-top: 8px; max-width: 480px; line-height: 1.5; }
+.modal .m-close { width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 0.5px solid var(--line-hi); color: var(--text-2); display: grid; place-items: center; flex-shrink: 0; transition: all 200ms ease; }
+.modal .m-close:hover { background: rgba(255,255,255,0.12); color: var(--text); transform: rotate(90deg); }
+.modal .m-list { display: flex; flex-direction: column; gap: 6px; }
+.modal .m-row {
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px 16px; border-radius: 14px;
+  border: 0.5px solid transparent;
+  cursor: pointer; transition: all 200ms ease;
+}
+.modal .m-row:hover { background: rgba(255,255,255,0.04); border-color: var(--line); }
+.modal .m-row.checked { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.45); box-shadow: 0 0 0 0.5px rgba(255,255,255,0.35); }
+.modal .m-row .m-ico { width: 44px; height: 44px; border-radius: 11px; background: rgba(255,255,255,0.04); border: 0.5px solid var(--line); display: grid; place-items: center; color: var(--text); flex-shrink: 0; }
+.modal .m-row.checked .m-ico { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.3); }
+.modal .m-row .m-body { flex: 1; min-width: 0; }
+.modal .m-row .m-t { font-size: 15px; color: var(--text); font-weight: 500; letter-spacing: -0.005em; }
+.modal .m-row .m-d { font-size: 12.5px; color: var(--text-3); margin-top: 3px; }
+.modal .m-row .m-tag { font-size: 11px; color: var(--text-3); padding: 3px 9px; border-radius: 20px; border: 0.5px solid var(--line-hi); flex-shrink: 0; }
+.modal .m-row.checked .m-tag { color: #0a0a0d; background: #fff; border-color: #fff; }
+.modal .m-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 0.5px solid var(--line); }
+.modal .m-foot .note { font-size: 12.5px; color: var(--text-3); display: flex; align-items: center; gap: 8px; }
+.modal .m-foot .btn { height: 40px; }
+
+.principles {
+  display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 24px; align-items: center;
+  padding: 22px 26px;
+  background: rgba(255,255,255,0.02);
+  border: 0.5px solid var(--line); border-radius: 16px;
+}
+.principles .p { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: 13.5px; line-height: 1.4; }
+.principles .p .ico { width: 28px; height: 28px; flex-shrink: 0; color: var(--text); }
+.principles .p strong { color: var(--text); font-weight: 500; display: block; }
+
+.cta-bar { display: flex; align-items: center; justify-content: space-between; padding: 20px 26px; background: rgba(255,255,255,0.02); border: 0.5px solid var(--line); border-radius: 16px; }
+.cta-bar .left { display: flex; align-items: center; gap: 14px; }
+.cta-bar .count {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px dashed var(--line-hi); display: grid; place-items: center;
+  font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums;
+}
+.cta-bar .count.has { border-style: solid; background: #fff; color: #0a0a0d; font-weight: 600; }
+.cta-bar .info .t { font-size: 14px; color: var(--text); font-weight: 500; }
+.cta-bar .info .s { font-size: 12.5px; color: var(--text-3); margin-top: 2px; }
+
+/* Scanning screen */
+.scanning { flex: 1; display: grid; place-items: center; padding: 40px; position: relative; }
+.scan-card { display: flex; flex-direction: column; align-items: center; gap: 28px; max-width: 560px; }
+.progress-ring { position: relative; width: 280px; height: 280px; }
+.progress-ring svg { transform: rotate(-90deg); }
+.progress-ring .pct { position: absolute; inset: 0; display: grid; place-items: center; }
+.progress-ring .pct .n { font-size: 56px; font-weight: 300; letter-spacing: -0.04em; color: var(--text); font-variant-numeric: tabular-nums; }
+.progress-ring .pct .l { font-size: 11px; color: var(--text-3); margin-top: 4px; }
+.scan-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; width: 100%; }
+.scan-stats .s { text-align: center; }
+.scan-stats .s .n { font-size: 22px; color: var(--text); font-variant-numeric: tabular-nums; }
+.scan-stats .s .l { font-size: 10.5px; color: var(--text-3); margin-top: 4px; }
+
+/* Complete screen */
+.complete { flex: 1; display: grid; place-items: center; padding: 40px 64px; overflow: hidden; }
+.complete-card {
+  width: 100%; max-width: 640px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0.008));
+  border: 0.5px solid var(--line); border-radius: 22px;
+  padding: 32px 36px;
+  display: flex; flex-direction: column; gap: 22px;
+}
+.cc-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.cc-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-2); }
+.cc-tag .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 12px var(--good); animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(0.85); } }
+.cc-updated { font-size: 12.5px; color: var(--text-3); }
+.cc-updated b { color: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.cc-name { display: flex; flex-direction: column; gap: 6px; }
+.cc-name-label { font-size: 11px; color: var(--text-3); }
+.cc-name-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  font-size: 32px; font-weight: 500; letter-spacing: -0.025em; color: var(--text);
+  font-family: var(--font); text-align: left; padding: 4px 0;
+  border-bottom: 1px dashed transparent;
+  transition: border-color 200ms ease, color 200ms ease;
+}
+.cc-name-btn:hover { border-bottom-color: var(--line-hi); }
+.cc-name-btn .cc-name-edit { color: var(--text-3); opacity: 0; transition: opacity 200ms ease; }
+.cc-name-btn:hover .cc-name-edit { opacity: 1; }
+.cc-name-input {
+  font-size: 32px; font-weight: 500; letter-spacing: -0.025em; color: var(--text);
+  font-family: var(--font);
+  background: transparent;
+  border-bottom: 1px solid #fff; padding: 4px 0;
+  caret-color: #fff;
+}
+
+.cc-section-label { font-size: 11px; color: var(--text-3); margin-bottom: 10px; }
+.cc-section-label span { color: var(--text-2); text-transform: none; letter-spacing: 0; margin-left: 6px; font-size: 12.5px; }
+.cc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-chip {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 8px 14px 8px 10px; border-radius: 20px;
+  background: rgba(255,255,255,0.04); border: 0.5px solid var(--line);
+  font-size: 13px; color: var(--text);
+  transition: all 200ms ease;
+}
+.cc-chip:hover { background: rgba(255,255,255,0.07); border-color: var(--line-hi); }
+.cc-chip .i { color: var(--text-2); display: grid; place-items: center; }
+.cc-chip .l { font-weight: 500; }
+.cc-chip .c { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; padding-left: 4px; border-left: 0.5px solid var(--line); margin-left: 2px; padding-right: 2px; }
+.cc-chip.cc-add { color: var(--text-2); border-style: dashed; background: transparent; }
+.cc-chip.cc-add:hover { color: var(--text); }
+
+.cc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 18px 0; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
+.cc-stat-n { font-size: 24px; font-weight: 500; color: var(--text); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.cc-stat-n .u { font-size: 13px; color: var(--text-3); margin-left: 4px; font-weight: 400; }
+.cc-stat-l { font-size: 11px; color: var(--text-3); margin-top: 4px; }
+
+.cc-sync {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 13px; color: var(--text-3);
+}
+.cc-sync-label { color: var(--text-2); }
+.cc-sync-pct { color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.cc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cc-actions .btn-big { height: 48px; border-radius: 12px; justify-content: center; font-size: 14px; }
+.cc-secondary { color: var(--text-2); border-color: var(--line-hi); }
+.cc-secondary:hover { color: var(--text); }
+
+/* Viewer */
+.viewer { position: absolute; inset: 0; background: rgba(0,0,0,0.94); backdrop-filter: blur(20px); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px; }
+.viewer .close, .viewer .nav { position: absolute; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 0.5px solid var(--line-hi); display: grid; place-items: center; transition: all 200ms ease; color: var(--text); }
+.viewer .close:hover, .viewer .nav:hover { background: rgba(255,255,255,0.12); }
+.viewer .close { top: 20px; left: 20px; }
+.viewer .nav.l { left: 30px; top: 50%; transform: translateY(-50%); }
+.viewer .nav.r { right: 30px; top: 50%; transform: translateY(-50%); }
+.viewer .count { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 13px; }
+.viewer .stage { max-width: 80vw; max-height: 70vh; border-radius: 8px; overflow: hidden; box-shadow: 0 30px 60px rgba(0,0,0,0.7); }
+.viewer .stage img { width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(1.05); }
+.viewer .info { margin-top: 20px; display: flex; gap: 24px; color: var(--text-3); font-size: 13px; }
+.viewer .info span { color: var(--text-2); }
+
+/* Insights */
+.insights-page { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 60px; padding: 60px 80px 40px; align-items: center; overflow: auto; }
+.insights-left h1 { font-size: 56px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.04; margin: 0; }
+.insights-left p { font-size: 16px; color: var(--text-2); margin: 16px 0 36px; max-width: 460px; line-height: 1.6; }
+.insights-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; padding-top: 30px; border-top: 0.5px solid var(--line); }
+.insights-metrics .m .ico { color: var(--text-3); margin-bottom: 12px; }
+.insights-metrics .m .l { font-size: 10.5px; color: var(--text-3); }
+.insights-metrics .m .n { font-size: 30px; font-weight: 500; color: var(--text); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.insights-metrics .m .u { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+.score-wrap { position: relative; display: grid; place-items: center; }
+.score-ring { width: 420px; height: 420px; position: relative; }
+.score-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.score-text .l { font-size: 11px; color: var(--text-3); }
+.score-text .n { font-size: 120px; font-weight: 200; letter-spacing: -0.05em; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1; margin-top: 14px; }
+.score-text .of { font-size: 20px; color: var(--text-3); }
+.score-text .cap { font-size: 14px; color: var(--text-2); margin-top: 16px; max-width: 260px; text-align: center; line-height: 1.5; }
+.score-bar { width: 360px; margin-top: 18px; }
+.score-bar .track { height: 1px; background: rgba(255,255,255,0.1); position: relative; }
+.score-bar .track i { position: absolute; left: 76%; top: -3px; width: 6px; height: 7px; background: #fff; border-radius: 1px; box-shadow: 0 0 14px rgba(255,255,255,0.6); }
+.score-bar .lbls { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 8px; }
+
+/* Animations */
+@keyframes corona-pulse {
+  0%, 100% { opacity: 0.9; filter: blur(0px); }
+  50% { opacity: 1; filter: blur(0.4px); }
+}
+@keyframes ray-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes scale-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes orbit-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes orbit-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+@keyframes breathe { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes drift-1 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(8px, -6px); } }
+@keyframes drift-2 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-10px, 4px); } }
+@keyframes shimmer-arc { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+@keyframes aura-drift { 0%, 100% { transform: translate(-50%, -55%) scale(1); } 50% { transform: translate(-50%, -45%) scale(1.1); } }
+@keyframes aura-drift-2 { 0%, 100% { transform: translate(-50%, -50%) scale(0.95); } 50% { transform: translate(-50%, -56%) scale(1.08); } }
+@keyframes aura-drift-3 { 0%, 100% { transform: translate(-52%, -50%) scale(1.05); } 50% { transform: translate(-48%, -50%) scale(0.95); } }
+@keyframes aura-hue { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(360deg); } }
+@keyframes aura-glow { 0%, 100% { box-shadow: 0 0 140px 10px rgba(80,80,255,0.18), 0 0 80px rgba(255,80,180,0.12); } 50% { box-shadow: 0 0 180px 20px rgba(255,120,80,0.22), 0 0 100px rgba(180,80,255,0.18); } }
+
+.aura { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.aura-pill {
+  width: clamp(220px, 100%, 300px);
+  height: clamp(360px, 100%, 460px);
+  border-radius: 9999px;
+  position: relative;
+  overflow: hidden;
+  background: #07080d;
+  isolation: isolate;
+}
+.aura-pill::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.15 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  mix-blend-mode: overlay;
+  opacity: 0.55;
+}
+.aura-pill::before {
+  /* inner subtle rim */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.35), inset 0 0 1px rgba(255,255,255,0.08);
+  z-index: 3;
+}
+.aura-blob {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 140%; aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  filter: blur(38px);
+  mix-blend-mode: screen;
+  transform: translate(-50%, -50%);
+}
+.aura-blob.b1 { top: 8%;  background: radial-gradient(circle, #1d4cff 0%, rgba(29,76,255,0) 60%); }
+.aura-blob.b2 { top: 22%; background: radial-gradient(circle, #b8132f 0%, rgba(184,19,47,0) 55%); }
+.aura-blob.b3 { top: 38%; background: radial-gradient(circle, #ff3a8f 0%, rgba(255,58,143,0) 55%); }
+.aura-blob.b4 { top: 52%; background: radial-gradient(circle, #ff7a2a 0%, rgba(255,122,42,0) 55%); }
+.aura-blob.b5 { top: 70%; background: radial-gradient(circle, #ff2a78 0%, rgba(255,42,120,0) 55%); }
+.aura-blob.b6 { top: 88%; background: radial-gradient(circle, #5018ff 0%, rgba(80,24,255,0) 55%); }
+.fade-up { animation: fade-up 600ms cubic-bezier(.22,.61,.36,1) both; }
+.fade-in { animation: fade-in 500ms ease both; }
+.scale-in { animation: scale-in 500ms cubic-bezier(.22,.61,.36,1) both; }
+
+.delay-1 { animation-delay: 80ms; }
+.delay-2 { animation-delay: 160ms; }
+.delay-3 { animation-delay: 240ms; }
+.delay-4 { animation-delay: 320ms; }
+.delay-5 { animation-delay: 400ms; }
+.delay-6 { animation-delay: 480ms; }
+
+/* Screen transitions */
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.screen-enter { animation: fade-up 600ms cubic-bezier(.22,.61,.36,1) both; }
+
+/* Library tab change */
+.tab-fade { animation: fade-in 320ms ease both; }
+
+  </style>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+  <script>
+    window.addEventListener('error', (e) => {
+      const d = document.getElementById('app');
+      if (d) d.innerHTML = '<pre style="color:#f88;background:#111;padding:24px;font-family:monospace;white-space:pre-wrap;font-size:12px;margin:0;min-height:100vh">JS ERROR: ' + (e.message || e) + '\n' + (e.filename || '') + ':' + (e.lineno || '') + '\n\n' + (e.error && e.error.stack || '') + '</pre>';
+    });
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script type="text/babel" data-presets="react">
+
+/* Brand assets: Starburst logo, Corona/Eclipse glow, line icons */
+
+// ─────────────────────────────────────────────────────────────
+// Starburst — radial sun-rays logo
+// ─────────────────────────────────────────────────────────────
+function Starburst({ size = 28, rays = 24, color = "#fff", glow = false, animated = false }) {
+  const lines = Array.from({ length: rays }, (_, i) => {
+    const angle = i / rays * 360;
+    const long = i % 2 === 0;
+    return (
+      <line
+        key={i}
+        x1={50}
+        y1={long ? 18 : 22}
+        x2={50}
+        y2={long ? 32 : 30}
+        stroke={color}
+        strokeWidth={long ? 1.4 : 0.9}
+        strokeLinecap="round"
+        transform={`rotate(${angle} 50 50)`} />);
+
+
+  });
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      style={{
+        filter: glow ? `drop-shadow(0 0 14px rgba(255,255,255,0.45))` : "none",
+        animation: animated ? "ray-spin 60s linear infinite" : "none"
+      }}>
+      
+      <circle cx="50" cy="50" r="6" fill={color} opacity="0.95" />
+      <circle cx="50" cy="50" r="9" fill="none" stroke={color} strokeWidth="0.5" opacity="0.5" />
+      {lines}
+    </svg>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Corona — eclipse + ambient flare. This is THE hero art.
+// ─────────────────────────────────────────────────────────────
+function Corona({ style = {}, scale = 1 }) {
+  return (
+    <svg
+      viewBox="0 0 800 800"
+      width="100%"
+      height="100%"
+      style={{ ...style }}>
+      
+      <defs>
+        <radialGradient id="glow1" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
+          <stop offset="25%" stopColor="#ffffff" stopOpacity="0.18" />
+          <stop offset="60%" stopColor="#ffffff" stopOpacity="0.03" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="rim" cx="50%" cy="50%" r="50%">
+          <stop offset="86%" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="92%" stopColor="#ffffff" stopOpacity="0.85" />
+          <stop offset="94%" stopColor="#ffffff" stopOpacity="1" />
+          <stop offset="96%" stopColor="#ffffff" stopOpacity="0.5" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="hotspot" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+          <stop offset="20%" stopColor="#ffffff" stopOpacity="0.7" />
+          <stop offset="60%" stopColor="#ffffff" stopOpacity="0.1" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </radialGradient>
+        <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="1.5" />
+        </filter>
+        <filter id="flare-blur" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+      </defs>
+
+      {/* outer ambient glow */}
+      <circle cx="400" cy="400" r="380" fill="url(#glow1)" opacity="0.9" />
+
+      {/* thin crescent rim — the bright sliver */}
+      <g style={{ animation: "corona-pulse 6s ease-in-out infinite" }}>
+        <circle cx="400" cy="400" r="280" fill="url(#rim)" />
+      </g>
+
+      {/* lens flare swoosh arc */}
+      <g filter="url(#flare-blur)" opacity="0.85">
+        <path
+          d="M 80 200 Q 400 -60 720 280"
+          stroke="rgba(255,255,255,0.7)"
+          strokeWidth="2.5"
+          fill="none" />
+        
+        <path
+          d="M 720 280 Q 760 480 600 720"
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="2"
+          fill="none" />
+        
+      </g>
+
+      {/* central black disc */}
+      <circle cx="400" cy="400" r="270" fill="#050507" />
+
+      {/* hot point at top-right of rim */}
+      <circle cx="586" cy="296" r="60" fill="url(#hotspot)" />
+
+      {/* subtle ray texture inside rim */}
+      <g opacity="0.18" filter="url(#soft)">
+        {Array.from({ length: 36 }).map((_, i) => {
+          const angle = i / 36 * 360;
+          return (
+            <line
+              key={i}
+              x1="400" y1="160" x2="400" y2="120"
+              stroke="#fff" strokeWidth="0.6"
+              transform={`rotate(${angle} 400 400)`} />);
+
+
+        })}
+      </g>
+    </svg>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Compact eclipse — used on Complete screen + Insights ring
+// ─────────────────────────────────────────────────────────────
+function Eclipse({ size = 200, withStarburst = true }) {
+  return (
+    <div style={{ width: size, height: size, position: "relative" }}>
+      <svg viewBox="0 0 200 200" width={size} height={size}>
+        <defs>
+          <radialGradient id={`eg-${size}`} cx="50%" cy="50%" r="50%">
+            <stop offset="62%" stopColor="#fff" stopOpacity="0" />
+            <stop offset="76%" stopColor="#fff" stopOpacity="0.95" />
+            <stop offset="82%" stopColor="#fff" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="100" cy="100" r="96" fill={`url(#eg-${size})`}
+        style={{ animation: "corona-pulse 5s ease-in-out infinite" }} />
+        <circle cx="100" cy="100" r="62" fill="#050507" />
+      </svg>
+      {withStarburst &&
+      <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
+          <Starburst size={size * 0.45} color="#fff" glow />
+        </div>
+      }
+    </div>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// HalfEye — abstract glowing semicircle / iris
+// Monochrome, with blurred glow halo, slowly rotating rings, breathing iris.
+// ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// AuraOrb — vertical-pill gradient aura with shifting palette
+// ─────────────────────────────────────────────────────────────
+function AuraOrb() {
+  return (
+    <div className="aura">
+      <div className="aura-pill">
+        <div className="aura-blob b1" />
+        <div className="aura-blob b2" />
+        <div className="aura-blob b3" />
+        <div className="aura-blob b4" />
+        <div className="aura-blob b5" />
+        <div className="aura-blob b6" />
+      </div>
+    </div>);
+
+}
+
+function HalfEye() {
+  return (
+    <div className="halfeye">
+      {/* Soft glow halos (background blur) */}
+      <div className="blob" style={{
+        background: "radial-gradient(circle at 50% 50%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.18) 28%, rgba(255,255,255,0) 60%)"
+      }} />
+      <div className="blob blob-2" style={{
+        background: "radial-gradient(ellipse 60% 40% at 56% 48%, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 70%)",
+        filter: "blur(28px)"
+      }} />
+
+      <svg viewBox="0 0 600 600" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <radialGradient id="he-rim" cx="50%" cy="50%" r="50%">
+            <stop offset="72%" stopColor="#fff" stopOpacity="0" />
+            <stop offset="86%" stopColor="#fff" stopOpacity="0.55" />
+            <stop offset="92%" stopColor="#fff" stopOpacity="1" />
+            <stop offset="96%" stopColor="#fff" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="he-core" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fff" stopOpacity="0.95" />
+            <stop offset="40%" stopColor="#fff" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="he-arc" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#fff" stopOpacity="0" />
+            <stop offset="50%" stopColor="#fff" stopOpacity="1" />
+            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </linearGradient>
+          <filter id="he-soft" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2" />
+          </filter>
+          <filter id="he-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="6" />
+          </filter>
+          <clipPath id="he-halfclip">
+            {/* lower half + a bit of upper-right reveals a partial eye */}
+            <path d="M 0 0 L 600 0 L 600 600 L 0 600 Z M 0 0 L 600 0 L 600 240 A 260 260 0 0 1 80 240 L 0 240 Z" fillRule="evenodd" />
+          </clipPath>
+        </defs>
+
+        {/* Outer ambient halo (very soft) */}
+        <circle cx="300" cy="300" r="260" fill="url(#he-core)" opacity="0.5" filter="url(#he-glow)" />
+
+        {/* Bright rim — the "eye" silhouette */}
+        <g className="shimmer">
+          <circle cx="300" cy="300" r="230" fill="url(#he-rim)" />
+        </g>
+
+        {/* Crescent — a darker disc offset to carve a half-moon */}
+        <circle cx="300" cy="300" r="218" fill="#0a0a0d" />
+        <circle cx="360" cy="260" r="230" fill="#0a0a0d" opacity="1" />
+
+        {/* Inner glow on remaining crescent */}
+        <g style={{ mixBlendMode: "screen" }}>
+          <circle cx="240" cy="340" r="60" fill="#fff" opacity="0.18" filter="url(#he-glow)" />
+        </g>
+
+        {/* Slow rotating thin ring with sparse tick marks */}
+        <g className="ring-spin" opacity="0.45">
+          <circle cx="300" cy="300" r="160" fill="none" stroke="#fff" strokeWidth="0.6" strokeDasharray="1 14" />
+        </g>
+
+        {/* Reverse rotating outer hairline arc */}
+        <g className="ring-rev" opacity="0.35">
+          <circle cx="300" cy="300" r="258" fill="none" stroke="#fff" strokeWidth="0.4" strokeDasharray="40 220" />
+        </g>
+
+        {/* Iris core — breathing dot */}
+        <g className="iris">
+          <circle cx="300" cy="300" r="34" fill="url(#he-core)" filter="url(#he-soft)" />
+          <circle cx="300" cy="300" r="8" fill="#fff" />
+          <circle cx="300" cy="300" r="2.5" fill="#0a0a0d" />
+        </g>
+
+        {/* Whisper rays radiating from iris (faint) */}
+        <g opacity="0.22" filter="url(#he-soft)">
+          {Array.from({ length: 18 }).map((_, i) => {
+            const a = (i / 18) * Math.PI * 2;
+            const x1 = 300 + Math.cos(a) * 56;
+            const y1 = 300 + Math.sin(a) * 56;
+            const x2 = 300 + Math.cos(a) * 120;
+            const y2 = 300 + Math.sin(a) * 120;
+            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fff" strokeWidth="0.5" />;
+          })}
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Line icons — stroke-based, minimal
+// ─────────────────────────────────────────────────────────────
+const Ico = ({ children, size = 22, stroke = 1.4 }) =>
+<svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+stroke="currentColor" strokeWidth={stroke}
+strokeLinecap="round" strokeLinejoin="round">
+    {children}
+  </svg>;
+
+
+const I = {
+  library: (p) => <Ico {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10.5" r="1.5" /><path d="M21 15l-5-5-9 9" /></Ico>,
+  folder: (p) => <Ico {...p}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /></Ico>,
+  user: (p) => <Ico {...p}><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6" /></Ico>,
+  pin: (p) => <Ico {...p}><path d="M12 22s7-7.5 7-13a7 7 0 0 0-14 0c0 5.5 7 13 7 13z" /><circle cx="12" cy="9" r="2.5" /></Ico>,
+  search: (p) => <Ico {...p}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></Ico>,
+  database: (p) => <Ico {...p}><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></Ico>,
+  plus: (p) => <Ico {...p}><path d="M12 5v14M5 12h14" /></Ico>,
+  arrow: (p) => <Ico {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Ico>,
+  chev: (p) => <Ico {...p} stroke={1.6}><path d="M9 6l6 6-6 6" /></Ico>,
+  close: (p) => <Ico {...p}><path d="M6 6l12 12M18 6L6 18" /></Ico>,
+  check: (p) => <Ico {...p} stroke={2}><path d="M4 12l5 5L20 6" /></Ico>,
+  lock: (p) => <Ico {...p}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Ico>,
+  bell: (p) => <Ico {...p}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2H4.5L6 16z" /><path d="M10 21a2 2 0 0 0 4 0" /></Ico>,
+  map: (p) => <Ico {...p}><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" /><path d="M9 4v14M15 6v14" /></Ico>,
+  copy: (p) => <Ico {...p}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></Ico>,
+  image: (p) => <Ico {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10.5" r="1.5" /><path d="M21 16l-5-5-8 8" /></Ico>,
+  video: (p) => <Ico {...p}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="M16 10l5-3v10l-5-3" /></Ico>,
+  hdd: (p) => <Ico {...p}><rect x="3" y="9" width="18" height="10" rx="2" /><path d="M6 9l2-4h8l2 4" /><circle cx="8" cy="14" r="0.8" fill="currentColor" /></Ico>,
+  cloud: (p) => <Ico {...p}><path d="M7 18a4 4 0 1 1 1-7.9A6 6 0 0 1 19 12a4 4 0 0 1 0 8H7z" /></Ico>,
+  phone: (p) => <Ico {...p}><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></Ico>,
+  laptop: (p) => <Ico {...p}><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></Ico>,
+  dots: (p) => <Ico {...p}><circle cx="6" cy="12" r="1.4" fill="currentColor" /><circle cx="12" cy="12" r="1.4" fill="currentColor" /><circle cx="18" cy="12" r="1.4" fill="currentColor" /></Ico>,
+  sparkle: (p) => <Ico {...p}><path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3z" /></Ico>,
+  layers: (p) => <Ico {...p}><path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5" /></Ico>,
+  shield: (p) => <Ico {...p}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" /></Ico>,
+  chip: (p) => <Ico {...p}><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" /></Ico>,
+  eyeoff: (p) => <Ico {...p}><path d="M2 12s4-7 10-7c2 0 3.8.6 5.3 1.5M22 12s-4 7-10 7c-1.7 0-3.2-.4-4.5-1.1" /><path d="M3 3l18 18" /></Ico>,
+  scan: (p) => <Ico {...p}><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2" /></Ico>,
+  trash: (p) => <Ico {...p}><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" /></Ico>
+};
+
+Object.assign(window, { Starburst, Corona, Eclipse, Ico, I });
+
+/* Screens: Welcome, Scanning, Complete, Library, Viewer, Insights */
+/* Components are made available globally; main app composes them. */
+
+const PHOTO_SEEDS = {
+  norway: "norway-fjord-42",
+  tokyo: "tokyo-rain-night",
+  daily: "daily-shadow-light",
+  portraits: "portrait-silhouette"
+};
+const photoUrl = (seed, w = 720, h = 720) =>
+`https://picsum.photos/seed/${encodeURIComponent(seed)}/${w}/${h}?grayscale`;
+
+const TIMELINE = [
+{ y: 2024, m: "May", seed: "tl-may24" },
+{ y: 2024, m: "Apr", seed: "tl-apr24-rain" },
+{ y: 2024, m: "Mar", seed: "tl-mar24-mountain" },
+{ y: 2024, m: "Feb", seed: "tl-feb24-cave" },
+{ y: 2024, m: "Jan", seed: "tl-jan24-street" },
+{ y: 2023, m: "Dec", seed: "tl-dec23-snow" },
+{ y: 2023, m: "Nov", seed: "tl-nov23-fog" },
+{ y: 2023, m: "Oct", seed: "tl-oct23-fall" },
+{ y: 2023, m: "Sep", seed: "tl-sep23-coast" },
+{ y: 2023, m: "Aug", seed: "tl-aug23-portrait" },
+{ y: 2023, m: "Jul", seed: "tl-jul23" },
+{ y: 2023, m: "Jun", seed: "tl-jun23" }];
+
+
+// ─────────────────────────────────────────────────────────────
+// Sidebar
+// ─────────────────────────────────────────────────────────────
+function Sidebar({ tab, setTab }) {
+  const items = [
+  { id: "library", label: "Library", icon: I.library },
+  { id: "albums", label: "Albums", icon: I.folder },
+  { id: "people", label: "People", icon: I.user },
+  { id: "places", label: "Places", icon: I.pin },
+  { id: "search", label: "Search", icon: I.search }];
+
+  return (
+    <aside className="sidebar">
+      <div className="brand-tile">
+        <Starburst size={34} color="#fff" glow />
+      </div>
+      {items.map((it) => {
+        const Icon = it.icon;
+        return (
+          <button
+            key={it.id}
+            className={"nav-item" + (tab === it.id ? " active" : "")}
+            onClick={() => setTab(it.id)}>
+            
+            <span className="ico"><Icon size={20} /></span>
+            <span>{it.label}</span>
+          </button>);
+
+      })}
+      <div className="spacer" />
+      <div className="storage">
+        <I.database size={20} />
+        <div style={{ marginTop: 2 }}>Storage</div>
+        <div style={{ color: "var(--text-2)", fontSize: 10.5 }}>2.4 TB free</div>
+        <div className="bar"><i /></div>
+      </div>
+    </aside>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// MoreSourcesModal — cloud / disk / other sources
+// ─────────────────────────────────────────────────────────────
+function MoreSourcesModal({ selected, setSelected, onClose }) {
+  const items = [
+    { id: "google",    title: "Google Photos",    desc: "Your library from Google Photos.",       icon: I.cloud,    tag: "OAuth" },
+    { id: "icloud",    title: "iCloud Photos",    desc: "Sync photos and videos from iCloud.",     icon: I.cloud,    tag: "OAuth" },
+    { id: "dropbox",   title: "Dropbox",          desc: "Folders shared via Dropbox.",             icon: I.cloud,    tag: "OAuth" },
+    { id: "onedrive",  title: "OneDrive",         desc: "Microsoft OneDrive folders.",             icon: I.cloud,    tag: "OAuth" },
+    { id: "drive",     title: "External Drive",   desc: "Import from external hard drives or SSDs.", icon: I.hdd,      tag: "Local" },
+    { id: "folder",    title: "Custom Folder",    desc: "Pick any folder on this Mac.",            icon: I.folder,   tag: "Local" }];
+
+
+  const toggle = (id) => {
+    const n = new Set(selected);
+    n.has(id) ? n.delete(id) : n.add(id);
+    setSelected(n);
+  };
+
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal-backdrop" onClick={(e) => { if (e.target.classList.contains("modal-backdrop")) onClose(); }}>
+      <div className="modal" role="dialog" aria-modal="true">
+        <div className="m-head">
+          <div>
+            <div className="m-eyebrow">Add Source</div>
+            <h2 className="m-title">More sources</h2>
+            <div className="m-sub">Connect cloud services or pick a folder. Everything is processed on‑device.</div>
+          </div>
+          <button className="m-close" onClick={onClose} aria-label="Close"><I.close size={16} /></button>
+        </div>
+
+        <div className="m-list">
+          {items.map((it, i) => {
+            const Icon = it.icon;
+            const checked = selected.has(it.id);
+            return (
+              <div
+                key={it.id}
+                className={"m-row" + (checked ? " checked" : "")}
+                onClick={() => toggle(it.id)}
+                style={{ animation: `fade-up 360ms ${60 + i * 40}ms cubic-bezier(.22,.61,.36,1) both` }}>
+                <div className="m-ico"><Icon size={22} stroke={1.3} /></div>
+                <div className="m-body">
+                  <div className="m-t">{it.title}</div>
+                  <div className="m-d">{it.desc}</div>
+                </div>
+                <div className="m-tag">{checked ? "Connected" : it.tag}</div>
+              </div>);
+
+          })}
+        </div>
+
+        <div className="m-foot">
+          <div className="note"><I.lock size={13} /> Processed on this device. Nothing is uploaded.</div>
+          <button className="btn primary" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </div>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Welcome screen — source selection
+// ─────────────────────────────────────────────────────────────
+function WelcomeScreen({ onContinue, selected, setSelected }) {
+  const allSources = [
+  { id: "iphone", title: "iPhone", desc: "Find photos and videos on your iPhone.", icon: I.phone },
+  { id: "mac", title: "Mac", desc: "Scan your Photos library and folders.", icon: I.laptop },
+  { id: "more", title: "More Sources", desc: "Add folders or other cloud services.", icon: I.dots }];
+
+  const [showMore, setShowMore] = React.useState(false);
+  const toggle = (id) => {
+    const n = new Set(selected);
+    n.has(id) ? n.delete(id) : n.add(id);
+    setSelected(n);
+  };
+  const count = selected.size;
+  const canStart = count > 0;
+  return (
+    <div className="screen screen-enter" data-screen-label="01 Welcome">
+      <div className="welcome">
+        <header className="lead">
+          <div className="fade-up">
+            <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 26 }}>
+              <Starburst size={48} color="#fff" glow />
+              <div>
+                <div style={{ fontSize: 22, fontWeight: 500, letterSpacing: "-0.01em" }}>PhotoControl</div>
+                <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 4 }}>
+                  Your photos. Under control.
+                </div>
+              </div>
+            </div>
+            <h1 className="display">
+              Bring your photo<br />library <span className="dim">together.</span>
+            </h1>
+            <p className="subhead">
+              Connect your sources to find, organize and protect your photos in one private space.
+            </p>
+          </div>
+        </header>
+
+        <div className="fade-up delay-2">
+          <div className="sources">
+            {allSources.map((s, i) => {
+              const Icon = s.icon;
+              const checked = selected.has(s.id);
+              return (
+                <div
+                  key={s.id}
+                  className={"source" + (checked ? " checked" : "")}
+                  onClick={() => s.id === "more" ? setShowMore(true) : toggle(s.id)}
+                  style={{ animation: `fade-up 500ms ${80 + i * 80}ms cubic-bezier(.22,.61,.36,1) both` }}>
+                  <div className="icon-wrap"><Icon size={44} stroke={1.2} /></div>
+                  <div className="title">{s.title}</div>
+                  <div className="desc">{s.desc}</div>
+                </div>);
+
+            })}
+          </div>
+        </div>
+
+        <div className="cta-bar fade-up delay-5">
+          <div className="left">
+            <div className={"count" + (count > 0 ? " has" : "")}>{count}</div>
+            <div className="info">
+              <div className="t">{count} source{count === 1 ? "" : "s"} selected</div>
+              <div className="s">{canStart ? "Ready to scan your photos." : "Select one or more sources to continue."}</div>
+            </div>
+          </div>
+          <button
+            className={"btn " + (canStart ? "primary" : "")}
+            disabled={!canStart}
+            onClick={canStart ? onContinue : undefined}
+            style={{ opacity: canStart ? 1 : 0.5, height: 48, padding: "0 22px", fontSize: 14 }}>
+            
+            Start Scanning <I.arrow size={18} />
+          </button>
+        </div>
+      </div>
+      {showMore && <MoreSourcesModal selected={selected} setSelected={setSelected} onClose={() => setShowMore(false)} />}
+    </div>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Scanning screen — animated progress
+// ─────────────────────────────────────────────────────────────
+function ScanningScreen({ onDone }) {
+  const [p, setP] = React.useState(0);
+  const [scanned, setScanned] = React.useState(0);
+  React.useEffect(() => {
+    let t = 0;
+    const id = setInterval(() => {
+      t += 1;
+      setP((prev) => {
+        const next = Math.min(100, prev + (prev < 70 ? 2.4 : prev < 92 ? 1 : 0.5));
+        if (next >= 100) {
+          clearInterval(id);
+          setTimeout(onDone, 700);
+        }
+        return next;
+      });
+      setScanned((s) => Math.min(14382, s + Math.round(180 + Math.random() * 80)));
+    }, 60);
+    return () => clearInterval(id);
+  }, []);
+  const R = 132;
+  const C = 2 * Math.PI * R;
+  const offset = C - p / 100 * C;
+  return (
+    <div className="screen screen-enter scanning" data-screen-label="02 Scanning">
+      <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", opacity: 0.6 }}>
+        <div style={{ display: "none" }} />
+      </div>
+      <div className="scan-card" style={{ position: "relative" }}>
+        <div className="progress-ring">
+          <svg width="280" height="280" viewBox="0 0 280 280">
+            <circle cx="140" cy="140" r={R} stroke="rgba(255,255,255,0.07)" strokeWidth="1.5" fill="none" />
+            <circle
+              cx="140" cy="140" r={R}
+              stroke="#fff" strokeWidth="1.5" fill="none"
+              strokeDasharray={C} strokeDashoffset={offset}
+              strokeLinecap="round"
+              style={{ filter: "drop-shadow(0 0 14px rgba(255,255,255,0.5))", transition: "stroke-dashoffset 220ms linear" }} />
+            
+          </svg>
+          <div className="pct">
+            <div style={{ display: "grid", placeItems: "center" }}>
+              <Starburst size={56} color="#fff" glow animated />
+              <div className="n">{Math.round(p)}<span style={{ fontSize: 24, color: "var(--text-3)" }}>%</span></div>
+              <div className="l">Scanning in progress</div>
+            </div>
+          </div>
+        </div>
+        <div style={{ fontSize: 28, fontWeight: 500, letterSpacing: "-0.02em", textAlign: "center" }}>
+          Organizing your library<span style={{ color: "var(--text-3)" }}>…</span>
+        </div>
+        <div className="scan-stats" style={{ borderTop: "0.5px solid var(--line)", paddingTop: 24 }}>
+          <div className="s"><div className="n">{scanned.toLocaleString()}</div><div className="l">Files processed</div></div>
+          <div className="s"><div className="n">14,382</div><div className="l">Estimated total</div></div>
+          <div className="s"><div className="n">128 GB</div><div className="l">Indexing size</div></div>
+        </div>
+        <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 4 }}>
+          You can keep using the app — we'll continue in the background.
+        </div>
+      </div>
+    </div>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Complete screen
+// ─────────────────────────────────────────────────────────────
+function CompleteScreen({ onEnter, selectedSources }) {
+  const [name, setName] = React.useState("My Photo Library");
+  const [editing, setEditing] = React.useState(false);
+  const [syncPct, setSyncPct] = React.useState(0);
+
+  React.useEffect(() => {
+    const id = setInterval(() => {
+      setSyncPct((p) => p >= 67 ? 67 : p + 1.4);
+    }, 50);
+    return () => clearInterval(id);
+  }, []);
+
+  // Master catalogue of all known source kinds + per-source data
+  const SOURCE_INFO = {
+    mac:      { label: "Mac",            icon: I.laptop, count: "9,214" },
+    iphone:   { label: "iPhone",         icon: I.phone,  count: "4,816" },
+    icloud:   { label: "iCloud",         icon: I.cloud,  count: "599" },
+    google:   { label: "Google Photos",  icon: I.cloud,  count: "1,420" },
+    dropbox:  { label: "Dropbox",        icon: I.cloud,  count: "312" },
+    onedrive: { label: "OneDrive",       icon: I.cloud,  count: "208" },
+    drive:    { label: "External Drive", icon: I.hdd,    count: "3,104" },
+    folder:   { label: "Custom Folder",  icon: I.folder, count: "264" }
+  };
+  const selectedIds = [...(selectedSources || new Set(["mac"]))].filter((id) => id !== "more" && SOURCE_INFO[id]);
+  const sources = selectedIds.map((id) => ({ id, ...SOURCE_INFO[id] }));
+
+  const remainingPct = Math.max(0, 100 - Math.round(syncPct));
+  const lastUpdated = "May 19, 2026 · 12:47 PM";
+
+  return (
+    <div className="screen screen-enter complete" data-screen-label="03 Complete">
+      <div className="complete-card">
+        <div className="cc-head fade-up">
+          <div className="cc-tag"><span className="dot" /> Scan Complete</div>
+          <div className="cc-updated">Last updated <b>{lastUpdated}</b></div>
+        </div>
+
+        <div className="cc-name fade-up delay-1">
+          <div className="cc-name-label">Library name</div>
+          {editing ?
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => setEditing(false)}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") setEditing(false); }}
+            className="cc-name-input" /> :
+
+
+          <button className="cc-name-btn" onClick={() => setEditing(true)}>
+              <span>{name}</span>
+              <span className="cc-name-edit"><I.scan size={14} stroke={1.6} /></span>
+            </button>}
+
+        </div>
+
+        <div className="cc-sources fade-up delay-2">
+          <div className="cc-section-label">Created from <span>{sources.length} sources</span></div>
+          <div className="cc-chips">
+            {sources.map((s) => {
+              const Icon = s.icon;
+              return (
+                <div className="cc-chip" key={s.id}>
+                  <span className="i"><Icon size={16} stroke={1.5} /></span>
+                  <span className="l">{s.label}</span>
+                  <span className="c">{s.count}</span>
+                </div>);
+
+            })}
+            <button className="cc-chip cc-add" onClick={() => {}}>
+              <span className="i"><I.plus size={14} stroke={1.8} /></span>
+              <span className="l">Add source</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="cc-stats fade-up delay-3">
+          <div className="cc-stat">
+            <div className="cc-stat-n">14,382</div>
+            <div className="cc-stat-l">Photos</div>
+          </div>
+          <div className="cc-stat">
+            <div className="cc-stat-n">312</div>
+            <div className="cc-stat-l">Duplicates fixed</div>
+          </div>
+          <div className="cc-stat">
+            <div className="cc-stat-n">128 <span className="u">GB</span></div>
+            <div className="cc-stat-l">Total size</div>
+          </div>
+        </div>
+
+        <div className="cc-sync fade-up delay-4">
+          <span className="cc-sync-label">Syncing to PhotoControl Cloud</span>
+          <span className="cc-sync-pct">{remainingPct}% remaining</span>
+        </div>
+
+        <div className="cc-actions fade-up delay-5">
+          <button className="btn btn-big primary" onClick={onEnter}>Enter your library <I.arrow size={16} /></button>
+          <button className="btn btn-big cc-secondary">
+            <I.plus size={16} /> Scan another source
+          </button>
+        </div>
+      </div>
+    </div>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Library — main hero
+// ─────────────────────────────────────────────────────────────
+function LibraryScreen({ onOpenPhoto, onOpenInsights }) {
+  const highlights = [
+  { id: "norway", title: "Norway Trip", sub: "May 2024 · 132 items", seed: PHOTO_SEEDS.norway },
+  { id: "tokyo", title: "Tokyo Nights", sub: "Apr 2024 · 87 items", seed: PHOTO_SEEDS.tokyo },
+  { id: "daily", title: "Daily Moments", sub: "Feb – May 2024 · 512 items", seed: PHOTO_SEEDS.daily },
+  { id: "portraits", title: "Portraits", sub: "2023 – 2024 · 156 items", seed: PHOTO_SEEDS.portraits }];
+
+  return (
+    <div className="screen screen-enter tab-fade" data-screen-label="04 Library" style={{ position: "relative", overflow: "hidden" }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
+        {/* Slim header */}
+        <div className="lib-header fade-up">
+          <div className="lib-id">
+            <div className="lib-eyebrow">Library</div>
+            <div className="lib-counts">
+              <span><b>18,342</b> photos</span>
+              <span className="sep">·</span>
+              <span><b>2,451</b> videos</span>
+              <span className="sep">·</span>
+              <span><b>126</b> places</span>
+              <span className="sep">·</span>
+              <span><b>48</b> people</span>
+            </div>
+          </div>
+          <div className="lib-actions">
+            <div className="search lib-search">
+              <I.search size={16} stroke={1.6} />
+              <input placeholder="Search your memories…" />
+              <div className="kbd"><span>⌘</span><span>K</span></div>
+            </div>
+            <button className="btn-icon" title="Add more"><I.plus size={18} stroke={1.8} /></button>
+            <div className="avatar"><img src={photoUrl("avatar-user", 80, 80)} alt="" /></div>
+          </div>
+        </div>
+
+        {/* Dashboard */}
+        <div className="lib-body">
+          {/* Killer feature cards */}
+          <div className="feature-grid fade-up delay-1">
+            {[
+              { id: "restore", n: "342", label: "Photos to improve", desc: "Sharpen, denoise, restore color", icon: I.sparkle, cta: "Restore", tag: "AI Restore", seeds: ["r1","r2","r3"], glow: "rgba(120, 170, 255, 0.18)" },
+              { id: "merge",   n: "18",  label: "Moments to merge",  desc: "Combine the best of every shot",  icon: I.layers,  cta: "Create",  tag: "Perfect\u00a0Moment", seeds: ["m1","m2","m3"], glow: "rgba(255, 160, 100, 0.16)" },
+              { id: "stories", n: "1,420", label: "Stories to write", desc: "Weather, music, events of the day", icon: I.scan, cta: "Explore", tag: "Memory\u00a0Context", seeds: ["s1","s2","s3"], glow: "rgba(180, 130, 255, 0.16)" },
+              { id: "clean",   n: "128", label: "Similar shots",     desc: "Free up 1.4\u00a0GB of space",       icon: I.copy,    cta: "Review",  tag: "Smart\u00a0Cleanup", seeds: ["c1","c2","c3"], glow: "rgba(255, 130, 180, 0.14)" }
+            ].map((f, i) => {
+              const Icon = f.icon;
+              return (
+                <div
+                  key={f.id}
+                  className="feature-card"
+                  onClick={onOpenInsights}
+                  style={{
+                    animation: `fade-up 500ms ${100 + i * 70}ms cubic-bezier(.22,.61,.36,1) both`,
+                    "--fc-glow": f.glow
+                  }}>
+                  <div className="fc-row">
+                    <div className="fc-icon"><Icon size={16} stroke={1.6} /></div>
+                    <div className="fc-thumbs">
+                      {f.seeds.map((s) => (
+                        <div className="t" key={s}><img src={photoUrl(f.id + "-" + s, 80, 80)} alt="" /></div>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="fc-n">{f.n}</div>
+                    <div className="fc-label">{f.label}</div>
+                    <div className="fc-desc">{f.desc}</div>
+                  </div>
+                  <div className="fc-foot">
+                    <span className="fc-tag">{f.tag}</span>
+                    <span className="fc-cta">{f.cta}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Quick stats */}
+          <div className="lib-stats fade-up delay-2">
+            <div className="lib-stat"><div className="ln">Photos</div><div className="lv">18,342</div></div>
+            <div className="lib-stat"><div className="ln">People</div><div className="lv">48 <span>faces</span></div></div>
+            <div className="lib-stat"><div className="ln">Places</div><div className="lv">126 <span>locations</span></div></div>
+            <div className="lib-stat"><div className="ln">Memories</div><div className="lv">312 <span>events</span></div></div>
+            <div className="lib-stat"><div className="ln">Storage</div><div className="lv">1.6 <span>TB used</span></div></div>
+          </div>
+
+          {/* Recent Highlights */}
+          <div className="section-h-mini fade-up delay-3">
+            <h2>Recent Highlights</h2>
+            <a>View all →</a>
+          </div>
+          <div className="hl-row fade-up delay-3">
+            {highlights.map((h, i) =>
+              <div
+                key={h.id}
+                className="highlight"
+                onClick={() => onOpenPhoto(h.id)}
+                style={{ animation: `fade-up 500ms ${300 + i * 60}ms cubic-bezier(.22,.61,.36,1) both` }}>
+                <img src={photoUrl(h.seed, 480, 360)} alt={h.title} />
+                <div className="scrim" />
+                <div className="meta">
+                  <div className="title">{h.title}</div>
+                  <div className="sub">{h.sub}</div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Viewer modal
+// ─────────────────────────────────────────────────────────────
+function Viewer({ seed, onClose, onNav }) {
+  React.useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight") onNav(1);
+      if (e.key === "ArrowLeft") onNav(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, onNav]);
+  return (
+    <div className="viewer fade-in" onClick={(e) => {if (e.target.classList.contains("viewer")) onClose();}}>
+      <button className="close" onClick={onClose}><I.close size={20} /></button>
+      <div className="count">Memory · 1 / 14,382</div>
+      <button className="nav l" onClick={() => onNav(-1)}><I.chev size={20} style={{ transform: "rotate(180deg)" }} /></button>
+      <div className="stage scale-in" key={seed}>
+        <img src={photoUrl(seed, 1400, 1000)} alt="" />
+      </div>
+      <button className="nav r" onClick={() => onNav(1)}><I.chev size={20} /></button>
+      <div className="info">
+        <div>IMG_{seed.slice(-4).toUpperCase()}.jpg</div>
+        <div><span>May 18, 2024</span></div>
+        <div><span>4.2 MB</span> · 4032 × 3024</div>
+      </div>
+    </div>);
+
+}
+
+// ─────────────────────────────────────────────────────────────
+// Insights — Clutter Score
+// ─────────────────────────────────────────────────────────────
+function InsightsScreen({ onBack }) {
+  const [score, setScore] = React.useState(0);
+  React.useEffect(() => {
+    const id = setInterval(() => {
+      setScore((s) => {
+        if (s >= 76) {clearInterval(id);return 76;}
+        return s + 1.2;
+      });
+    }, 18);
+    return () => clearInterval(id);
+  }, []);
+  const R = 170;
+  const C = 2 * Math.PI * R;
+  const offset = C - score / 100 * C;
+  const display = Math.round(score);
+  return (
+    <div className="screen screen-enter" data-screen-label="05 Insights" style={{ position: "relative" }}>
+      <div className="topbar fade-up" style={{ paddingTop: 20 }}>
+        <button className="btn-icon" onClick={onBack}><I.chev size={18} style={{ transform: "rotate(180deg)" }} /></button>
+        <div style={{ fontSize: 13, color: "var(--text-3)" }}>Smart Insights</div>
+        <div style={{ flex: 1 }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--text-2)", fontSize: 13 }}>
+          <I.shield size={14} /> 100% Private. Always.
+        </div>
+      </div>
+
+      <div className="insights-page">
+        <div className="insights-left fade-up delay-1">
+          <h1>All set. <span style={{ color: "var(--text-2)" }}>Your library<br />is ready.</span></h1>
+          <p>We found, cleaned up and organized your memories so you can enjoy them without the clutter.</p>
+          <div className="insights-metrics">
+            <div className="m"><div className="ico"><I.image size={22} /></div><div className="l">Photos found</div><div className="n">18,342</div><div className="u">photos</div></div>
+            <div className="m"><div className="ico"><I.copy size={22} /></div><div className="l">Duplicates</div><div className="n">3,126</div><div className="u">removed</div></div>
+            <div className="m"><div className="ico"><I.check size={22} /></div><div className="l">Space saved</div><div className="n">28.4<span style={{ fontSize: 16, color: "var(--text-3)", marginLeft: 6 }}>GB</span></div><div className="u">reclaimed</div></div>
+          </div>
+        </div>
+
+        <div className="score-wrap fade-up delay-2">
+          <div className="score-ring">
+            <svg width="420" height="420" viewBox="0 0 420 420">
+              <defs>
+                <radialGradient id="srim" cx="50%" cy="50%" r="50%">
+                  <stop offset="78%" stopColor="#fff" stopOpacity="0" />
+                  <stop offset="88%" stopColor="#fff" stopOpacity="0.7" />
+                  <stop offset="92%" stopColor="#fff" stopOpacity="1" />
+                  <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <circle cx="210" cy="210" r="200" fill="url(#srim)" style={{ animation: "corona-pulse 5s ease-in-out infinite" }} />
+              <circle cx="210" cy="210" r="170" fill="#050507" />
+              <circle cx="210" cy="210" r={R} stroke="rgba(255,255,255,0.08)" strokeWidth="1" fill="none" />
+              <g transform="rotate(-90 210 210)">
+                <circle
+                  cx="210" cy="210" r={R}
+                  stroke="#fff" strokeWidth="1.5" fill="none"
+                  strokeDasharray={C} strokeDashoffset={offset}
+                  strokeLinecap="round"
+                  style={{ filter: "drop-shadow(0 0 14px rgba(255,255,255,0.5))", transition: "stroke-dashoffset 200ms linear" }} />
+                
+              </g>
+            </svg>
+            <div className="score-text">
+              <div className="l">Clutter Score</div>
+              <div className="n">{display}<span className="of">/100</span></div>
+              <div className="cap">Your library was chaotic. Now it's clean, organized and under control.</div>
+            </div>
+          </div>
+          <div className="score-bar">
+            <div className="track"><i /></div>
+            <div className="lbls"><span>0 — Well organized</span><span>Chaotic — 100</span></div>
+          </div>
+        </div>
+      </div>
+    </div>);
+
+}
+
+Object.assign(window, {
+  Sidebar, WelcomeScreen, ScanningScreen, CompleteScreen,
+  LibraryScreen, Viewer, InsightsScreen, photoUrl, TIMELINE
+});
+
+/* App router + tweaks + menubar */
+
+const { useState, useEffect, useRef } = React;
+
+function MenuBar({ title = "PhotoControl" }) {
+  const [time, setTime] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setTime(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
+  const d = time;
+  const day = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const hm = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+  return (
+    <div className="menubar">
+      <span className="apple">●</span>
+      <span className="menu bold">{title}</span>
+      <span className="menu">File</span>
+      <span className="menu">Edit</span>
+      <span className="menu">View</span>
+      <span className="menu">Window</span>
+      <span className="menu">Help</span>
+      <div className="right">
+        <svg width="16" height="11" viewBox="0 0 16 11" fill="none"><path d="M1 4.5C3 2.5 5.5 1.5 8 1.5s5 1 7 3M3 7c1.5-1.3 3-2 5-2s3.5.7 5 2M5.5 9.5C6.3 8.7 7.1 8.3 8 8.3s1.7.4 2.5 1.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
+        <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x="0.5" y="0.5" width="18" height="10" rx="2" stroke="currentColor" opacity="0.6" /><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor" /><rect x="19.5" y="3.5" width="2" height="4" rx="0.5" fill="currentColor" opacity="0.6" /></svg>
+        <span>{day}</span>
+        <span>{hm}</span>
+      </div>
+    </div>);
+
+}
+
+function PhotoControlApp() {
+  // route: welcome | scanning | complete | app
+  const [route, setRoute] = useState("welcome");
+  const [tab, setTab] = useState("library");
+  const [viewer, setViewer] = useState(null);
+  const [viewerIdx, setViewerIdx] = useState(0);
+  const [selectedSources, setSelectedSources] = useState(new Set(["mac"]));
+
+  // Build photo list for viewer navigation
+  const photoList = [
+  "norway-fjord-42", "tokyo-rain-night", "daily-shadow-light", "portrait-silhouette",
+  ...TIMELINE.map((t) => t.seed)];
+
+
+  const openPhoto = (seed) => {
+    const idx = Math.max(0, photoList.indexOf(seed));
+    setViewerIdx(idx);
+    setViewer(photoList[idx]);
+  };
+  const navPhoto = (delta) => {
+    const next = (viewerIdx + delta + photoList.length) % photoList.length;
+    setViewerIdx(next);
+    setViewer(photoList[next]);
+  };
+
+  // Render based on route
+  return (
+    <>
+      <div className="desktop">
+        <div className="window-shell">
+          <div className="window-titlebar">
+            <div className="tlights">
+              <span className="r" /><span className="y" /><span className="g" />
+            </div>
+            <div className="title-center">PhotoControl — {route === "app" ? "My Photo Library" : route.charAt(0).toUpperCase() + route.slice(1)}</div>
+          </div>
+
+          {route === "welcome" &&
+          <div className="app">
+              <WelcomeScreen
+                selected={selectedSources}
+                setSelected={setSelectedSources}
+                onContinue={() => setRoute("scanning")} />
+            </div>
+          }
+          {route === "scanning" &&
+          <div className="app">
+              <ScanningScreen onDone={() => setRoute("complete")} />
+            </div>
+          }
+          {route === "complete" &&
+          <div className="app">
+              <CompleteScreen
+                selectedSources={selectedSources}
+                setSelectedSources={setSelectedSources}
+                onEnter={() => setRoute("app")} />
+            </div>
+          }
+          {route === "app" &&
+          <div className="app">
+              <Sidebar tab={tab} setTab={(t) => {setTab(t);}} />
+              {tab === "insights" ?
+            <InsightsScreen onBack={() => setTab("library")} /> :
+
+            <LibraryScreen
+              key={tab}
+              onOpenPhoto={openPhoto}
+              onOpenInsights={() => setTab("insights")} />
+
+            }
+              {viewer && <Viewer seed={viewer} onClose={() => setViewer(null)} onNav={navPhoto} />}
+            </div>
+          }
+
+          {/* Floating route nav — lets reviewers jump around */}
+        </div>
+      </div>
+      <RouteNav route={route} setRoute={setRoute} />
+    </>);
+
+}
+
+function RouteNav({ route, setRoute }) {
+  const steps = [
+  { id: "welcome", label: "Welcome" },
+  { id: "scanning", label: "Scanning" },
+  { id: "complete", label: "Complete" },
+  { id: "app", label: "Library" }];
+
+  return (
+    <div style={{
+      position: "fixed", right: 20, top: "50%", transform: "translateY(-50%)",
+      display: "flex", flexDirection: "column", alignItems: "stretch", gap: 4, padding: 4,
+      background: "rgba(20,20,26,0.7)", border: "0.5px solid rgba(255,255,255,0.1)",
+      borderRadius: 14, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)",
+      zIndex: 60,
+      boxShadow: "0 20px 50px rgba(0,0,0,0.5)"
+    }}>
+      <div style={{ fontSize: 9.5, color: "var(--text-4)", padding: "6px 8px 4px", textAlign: "center" }}>FLOW</div>
+      {steps.map((s) =>
+      <button
+        key={s.id}
+        onClick={() => setRoute(s.id)}
+        style={{
+          padding: "8px 14px", borderRadius: 10, fontSize: 12,
+          color: route === s.id ? "#0a0a0d" : "var(--text-2)",
+          background: route === s.id ? "#fff" : "transparent",
+          transition: "all 200ms ease",
+          fontWeight: route === s.id ? 600 : 500,
+          textAlign: "left", minWidth: 96
+        }}>
+        {s.label}</button>
+      )}
+    </div>);
+
+}
+
+const root = ReactDOM.createRoot(document.getElementById("app"));
+root.render(<PhotoControlApp />);
+</script>
+</body>
+</html>
